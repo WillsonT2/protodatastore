@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+option java_package = "com.example.todolistapp";
+option java_multiple_files = true;
+
+message TaskType{
+    string name = 1;
+    bool priority = 2;
+}
+
+message TaskList{
+    repeated TaskType tasks = 1;
+}

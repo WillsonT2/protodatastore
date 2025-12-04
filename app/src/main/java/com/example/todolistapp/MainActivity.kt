@@ -1,11 +1,14 @@
 package com.example.todolistapp
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -37,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,13 +50,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+
+
+
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,14 +75,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+
+
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ToDoListApp() {
-    val toDoManager = ToDoManager()
+    val context = LocalContext.current
+    val toDoManager = remember { ToDoManager(context) }
+    val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var showAlert by remember { mutableStateOf(false) }
     var savedIndex by remember { mutableIntStateOf(-1) }
     var listViewEnabled by remember { mutableStateOf(true) }
+    val tasks by toDoManager.getTasks().collectAsState(initial = listOf(), coroutineScope.coroutineContext)
     Scaffold(
         snackbarHost = {
             SnackbarHost(hostState = snackbarHostState)
@@ -86,7 +104,6 @@ fun ToDoListApp() {
             if (showAlert){
                 AlertDialog(
                     onDismissRequest = {
-
                     },
                     title = {
                         Text(text = "Confirmation")
@@ -97,7 +114,7 @@ fun ToDoListApp() {
                     confirmButton = {
                         TextButton(
                             onClick = {
-                                taskClicked(scope, toDoManager, savedIndex, snackbarHostState)
+                                taskClicked(scope, tasks, savedIndex, snackbarHostState)
                                 showAlert = false
                             }
                         ) {
@@ -141,7 +158,8 @@ fun ToDoListApp() {
                     Spacer(modifier = Modifier.width(16.dp))
                     Button(
                         onClick = {
-                            toDoManager.addTask(enteredText, 0)
+                            val newTask = Task(enteredText, false)
+                            toDoManager.addTask(newTask, 0)
                             enteredText = ""
                         }
                     ) {
@@ -161,7 +179,7 @@ fun ToDoListApp() {
                         )
                     }
                 }
-                if (toDoManager.getTasks().isEmpty()){
+                if (tasks.isEmpty()){
                     Column(
                         verticalArrangement = Arrangement.Center,
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -175,16 +193,25 @@ fun ToDoListApp() {
                         )
                     }
                 }else {
+                    val haptics = LocalHapticFeedback.current
                     if (listViewEnabled){
                         LazyColumn(
                             contentPadding = PaddingValues(all = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            items(toDoManager.getTasks().size){index ->
-                                TextRow(toDoManager.getTasks()[index], modifier = Modifier.clickable(
+                            items(tasks.size){index ->
+                                TaskRow(tasks[index], modifier = Modifier.combinedClickable(
                                     onClick = {
                                         showAlert = true
                                         savedIndex = index
+                                    },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        taskLongClicked(tasks, index)
+
+
+
+
                                     }
                                 ))
                             }
@@ -196,11 +223,15 @@ fun ToDoListApp() {
                             verticalItemSpacing = 16.dp,
                             horizontalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
-                            items(toDoManager.getTasks().size){index ->
-                                TextRow(toDoManager.getTasks()[index], modifier = Modifier.clickable(
+                            items(tasks.size){index ->
+                                TaskRow(tasks[index], modifier = Modifier.combinedClickable(
                                     onClick = {
                                         showAlert = true
                                         savedIndex = index
+                                    },
+                                    onLongClick = {
+                                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        taskLongClicked(tasks, index)
                                     }
                                 ))
                             }
@@ -212,11 +243,14 @@ fun ToDoListApp() {
     }
 }
 
+
+
+
 @Composable
-fun TextRow(taskText: String, modifier: Modifier){
+fun TaskRow(task: TaskType, modifier: Modifier){
     Card(
         colors = CardDefaults.cardColors(
-            containerColor = Color(230, 160, 70),
+            containerColor = if (task.observableIsPriority) Color.Red else Color(230, 160, 70),
             contentColor = Color.White
         ),
         elevation = CardDefaults.cardElevation(
@@ -225,20 +259,23 @@ fun TextRow(taskText: String, modifier: Modifier){
         modifier = modifier
     ) {
         Text(
-            text = taskText,
+            text = task.taskName,
             fontSize = 28.sp,
             modifier = Modifier.padding(8.dp)
         )
     }
 }
 
+
+
+
 fun taskClicked(
     scope: CoroutineScope,
-    toDoManager: ToDoManager,
+    tasks: List<TaskType>,
     index: Int,
     snackbarHostState: SnackbarHostState
 ){
-    val removed = toDoManager.getTasks()[index]
+    val removed = tasks[index]
     toDoManager.removeTask(index)
     scope.launch {
         snackbarHostState.currentSnackbarData?.dismiss()
@@ -252,8 +289,20 @@ fun taskClicked(
                 toDoManager.addTask(removed, index)
             }
             SnackbarResult.Dismissed ->{
-
             }
         }
     }
 }
+
+
+
+
+fun taskLongClicked(tasks: List<TaskType>, index: Int){
+    val selectedTask = tasks[index]
+    selectedTask.togglePriority()
+    Log.i("MainActivity", "ASKFLJQOGFJQP")
+}
+
+
+
+

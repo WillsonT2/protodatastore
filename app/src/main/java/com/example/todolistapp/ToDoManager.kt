@@ -1,22 +1,38 @@
 package com.example.todolistapp
 
+import android.content.Context
 import androidx.compose.runtime.mutableStateListOf
+import androidx.datastore.dataStore
+import kotlinx.coroutines.flow.Flow
+import androidx.datastore.core.DataStore
+import kotlinx.coroutines.flow.map
 
-class ToDoManager {
-    private val toDoTasks: MutableList<String> = mutableStateListOf()
+val Context.dataStore: DataStore<TaskList> by dataStore(
+    fileName = "task_schema.pb",
+    serializer = TaskSerializer
+)
 
-
-    fun getTasks(): List<String>{
-        return toDoTasks.toList()
+class ToDoManager(private val context: Context){
+    fun getTasks(): Flow<List<TaskType>> {
+        return context.dataStore.data.map { storedList ->
+            storedList.tasksList
+        }
     }
 
-    fun addTask(str: String, index: Int){
-        toDoTasks.add(index, str)
+    fun toggleTaskPriority(task: TaskType, index: Int) {
+
+    }
+    fun addTask(task: String, index: Int, priority: Boolean) {
+        val taskName = task
+        val task = TaskType.newBuilder()
+            .setName(taskName)
+            .setPriority(priority)
+            .build()
     }
 
-    fun removeTask(index: Int){
-        toDoTasks.removeAt(index)
+
+
+    fun removeTask(index: Int) {
+        _toDoTasks.removeAt(index)
     }
 }
-
-
