@@ -22,7 +22,7 @@ class ToDoManager(private val context: Context){
     fun toggleTaskPriority(task: TaskType, index: Int) {
 
     }
-    fun addTask(task: String, index: Int, priority: Boolean) {
+    fun addTask(task: String, index: Int, priority: Boolean){
         val taskName = task
         val task = TaskType.newBuilder()
             .setName(taskName)
